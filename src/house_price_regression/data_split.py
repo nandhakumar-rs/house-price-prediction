@@ -34,3 +34,34 @@ def train_test_split(
     test_targets = [target_value for _, target_value in test_pairs]
 
     return train_inputs, test_inputs, train_targets, test_targets
+
+def train_test_split_features(
+    feature_rows: list[list[float]],
+    target_values: list[float],
+    test_size: float,
+    seed: int,
+) -> tuple[list[list[float]], list[list[float]], list[float], list[float]]:
+    # Each feature row contains multiple input values.
+    #
+    # Example:
+    # [house_age, convenience_stores]
+    #
+    # We keep the feature row and target together before shuffling,
+    # so the input and output do not get mismatched.
+    paired_values = list(zip(feature_rows, target_values))
+
+    random.seed(seed)
+    random.shuffle(paired_values)
+
+    test_count = int(len(paired_values) * test_size)
+
+    test_pairs = paired_values[:test_count]
+    train_pairs = paired_values[test_count:]
+
+    train_features = [features for features, _ in train_pairs]
+    train_targets = [target for _, target in train_pairs]
+
+    test_features = [features for features, _ in test_pairs]
+    test_targets = [target for _, target in test_pairs]
+
+    return train_features, test_features, train_targets, test_targets
