@@ -1,6 +1,6 @@
 from house_price_regression.metrics import calculate_mean_squared_error
 from house_price_regression.model import predict_price
-
+from house_price_regression.model import predict_linear
 
 def calculate_gradients(
     areas: list[float],
@@ -13,10 +13,10 @@ def calculate_gradients(
 
     number_of_samples = len(areas)
 
-    for area, actual_price in zip(areas, actual_prices):
+    for input_value, actual_price in zip(areas, actual_prices):
         # Formula: predicted_price = weight * area + bias
-        predicted_price = predict_price(area, weight, bias)
-
+        predicted_price = predict_linear(input_value, weight, bias)
+        
         # Formula: prediction_error = predicted value - actual value
         #
         # Why predicted - actual here?
@@ -36,7 +36,7 @@ def calculate_gradients(
         # cost = (1 / 2n) * sum(error²)
         #
         # The 2 from error² cancels with 1/2.
-        weight_gradient += 2 * prediction_error * area
+        weight_gradient += 2 * prediction_error * input_value
 
         # Formula: bias_gradient = 2 * error
         #
