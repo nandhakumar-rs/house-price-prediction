@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -12,17 +13,18 @@ from house_price_regression.uci_data_loader import load_uci_real_estate_data
 
 
 DATA_PATH = Path("data/raw/real_estate_valuation.xlsx")
+TARGET_COLUMN = "house_price_per_unit_area"
 
 FEATURE_COLUMNS = [
     "transaction_date",
     "house_age",
+    "house_age_squared",
     "distance_to_mrt_m",
+    "log_distance_to_mrt_m",
     "convenience_stores",
     "latitude",
     "longitude",
 ]
-
-TARGET_COLUMN = "house_price_per_unit_area"
 
 
 class HouseFeatures(BaseModel):
@@ -45,6 +47,15 @@ class TrainedModel:
     def train(self) -> None:
         data = load_uci_real_estate_data(DATA_PATH)
 
+        # Feature engineering.
+        #
+        # house_age_squared helps the model learn curved age effect.
+        # log_distance_to_mrt_m helps the model learn non-linear distance effect.
+        data["house_age_squared"] = data["house_age"].astype(float) ** 2
+        data["log_distance_to_mrt_m"] = data["distance_to_mrt_m"].astype(float).map(
+            lambda distance: math.log(distance + 1)
+        )
+
         feature_rows = data[FEATURE_COLUMNS].astype(float).values.tolist()
         actual_prices = data[TARGET_COLUMN].astype(float).to_list()
 
@@ -55,8 +66,7 @@ class TrainedModel:
             seed=42,
         )
 
-        # Same as v10 and v11, scaling values are calculated only from train data.
-        # This avoids test data leakage.
+        # Scaling values are calculated only from training data.
         self.means, self.standard_deviations = fit_standard_scaler(train_features)
 
         scaled_train_features = transform_features(
@@ -71,7 +81,6 @@ class TrainedModel:
             self.standard_deviations,
         )
 
-        # fit() trains the model and calculates best weights and bias.
         self.model.fit(scaled_train_features, train_prices)
 
         train_predictions = self.model.predict(scaled_train_features)
@@ -81,18 +90,23 @@ class TrainedModel:
         self.test_mse = mean_squared_error(test_prices, test_predictions)
 
     def predict(self, house_features: HouseFeatures) -> float:
+        house_age_squared = house_features.house_age ** 2
+        log_distance_to_mrt_m = math.log(house_features.distance_to_mrt_m + 1)
+
         feature_row = [
             [
                 house_features.transaction_date,
                 house_features.house_age,
+                house_age_squared,
                 house_features.distance_to_mrt_m,
+                log_distance_to_mrt_m,
                 house_features.convenience_stores,
                 house_features.latitude,
                 house_features.longitude,
             ]
         ]
 
-        # User input should be scaled using the same training mean and std.
+        # Scale user input using the same training mean and std.
         scaled_feature_row = transform_features(
             feature_row,
             self.means,
@@ -118,6 +132,7 @@ def health() -> dict[str, str]:
 @app.get("/model-info")
 def model_info() -> dict:
     return {
+        "model": "distance_log_plus_house_age_squared",
         "features": FEATURE_COLUMNS,
         "target": TARGET_COLUMN,
         "weights": {
